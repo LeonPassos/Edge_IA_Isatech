@@ -3,7 +3,6 @@ idf_component_register(
     "main.c" 
     "servo/servo.c" 
     "mqtt/mqtt.c" 
-    "ultrasonic/ultrasonic.c"
     "wifi/wifi.c"
     "comandos/comando_json.c"
     INCLUDE_DIRS "."

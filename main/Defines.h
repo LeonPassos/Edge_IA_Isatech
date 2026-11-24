@@ -1,18 +1,13 @@
 #ifndef DEFINES_H
 #define DEFINES_H
 
-// Wi-Fi
-#define ESP_WIFI_SSID      "Isatech"
-#define ESP_WIFI_PASS      "@Isatech2027@"
-
-//Testando com o celular
-// #define ESP_WIFI_SSID      "S23 de Leonidas"
-// #define ESP_WIFI_PASS      "12345678"
+// Wi-Fi: ESP_WIFI_SSID e ESP_WIFI_PASS ficam em credenciais.h (fora do git).
+#include "credenciais.h"
 
 // Topicos da aplicacao. O estado online/offline fica em MQTT_TOPICO_ESTADO.
 #define TOPICO_COMANDO      "isatech/comando" // i/iniciar, p/parar ou JSON
 #define TOPICO_LOG          "isatech/log"     // mensagens do ciclo
-#define TOPICO_CARRINHO     "isatech/carrinho" //comunicar com o carrinho para iniciar o ciclo de entrega
+#define TOPICO_CARRINHO     "isatech/carrinho" // "Iniciar" ao fim da esteira, "Finalizar" ao fim do ciclo
 #define MQTT_TOPICO_ESTADO  "isatech/status" //online ou offline
 
 // Bits de notificacao enviados a taskControle pelo MQTT.
@@ -33,10 +28,8 @@
 #define RELE_DESLIGADO 1
 #define MOVIMENTO_MS 1500
 #define GARRA_MS 2500
-#define ESTEIRA_MS 12000
+#define ESTEIRA_MS 6000 // Esteira funciona por tempo fixo.
 #define ACOMODAR_MS 700
-
-//#DEFINE ULTIMO PINO GPIO 33
 
 // EXEMPLOS: calibrar todos os angulos para a geometria real, sem carga.
 // Neste exemplo, abrir reduz o angulo. Calibrar em passos de 5 graus.
@@ -62,11 +55,5 @@
 
 // Depois do app_main, somente taskControle acessa atuadores e estado da sequencia.
 #define PERIODO_CONTROLE_MS 10
-#define MAX_DISTANCE_CM 50
-#define LIMITE_DISTANCIA 11  
-#define TRIGGER_GPIO 5
-#define ECHO_GPIO 17
-#define PERIODO_SENSOR_MS 50
-#define VALIDADE_SENSOR_MS 20
 
 #endif // DEFINES_H

@@ -27,7 +27,7 @@ static const ServoCfg cfgSegundoBraco[4] = {
 };
 
 static const ServoCfg *const CONFIG_BRACOS[2] = {cfg, cfgSegundoBraco};
-#define BRACOS_ATIVOS 2 // Teste atual: somente o primeiro braco.
+#define BRACOS_ATIVOS 2
 static_assert(BRACOS_ATIVOS >= 1 && BRACOS_ATIVOS <= 2, "Use um ou dois bracos");
 static_assert(BRACOS_ATIVOS * 4 <= LEDC_CHANNEL_MAX, "Canais LEDC insuficientes");
 
@@ -35,15 +35,13 @@ static_assert(BRACOS_ATIVOS * 4 <= LEDC_CHANNEL_MAX, "Canais LEDC insuficientes"
 static TaskHandle_t controleHandle = NULL;
 static QueueHandle_t filaMensagens = NULL;
 static QueueHandle_t filaComandos = NULL;
-static QueueHandle_t filaSensor = NULL;
 static Servo servos[2][4];
-static LeituraSensor ultimaLeitura = {.erro = ESP_ERR_INVALID_STATE};
 static int posicao[2][4] = {0}, origem[4] = {0}, destino[4] = {0};
 static size_t proximaEtapa = 0;
 static uint8_t bracoMovendo = 0;
 static uint32_t inicioMovimento = 0, duracaoMovimento = 0, ultimaAtualizacao = 0, inicio = 0, espera = 0;
 static uint32_t duracaoOutrosEixos = 0, duracaoGarra = 0;
-static bool leituraRecebida = false, esteiraLigada = false, executando = false, emMovimento = false;;
+static bool esteiraLigada = false, executando = false, emMovimento = false;
 
 
 static uint32_t tempoAtualMs(void) {
@@ -55,8 +53,18 @@ static TickType_t ticks(uint32_t ms) {
   return t > 0 ? t : 1;
 }
 
+static void enfileirar(const char *topico, const char *texto, uint8_t qos) {
+  const Mensagem m = {.topico = topico, .texto = texto, .qos = qos};
+  if (filaMensagens != NULL) xQueueSend(filaMensagens, &m, 0);
+}
+
 static void registrar(const char *mensagem) {
-  if (filaMensagens != NULL) xQueueSend(filaMensagens, &mensagem, 0);
+  enfileirar(TOPICO_LOG, mensagem, 0);
+}
+
+// Publicar pode bloquear; taskLog faz o envio, nunca a tarefa de controle.
+static void enviarCarrinho(const char *comando) {
+  enfileirar(TOPICO_CARRINHO, comando, 1);
 }
 
 // O braco que nao recebe comando mantem sua ultima posicao.
@@ -97,61 +105,16 @@ static void iniciarEsteira(void) {
   esteiraLigada = true;
 }
 
-static bool sensorValido(void) {
-  return leituraRecebida && ultimaLeitura.erro == ESP_OK && (uint32_t)(tempoAtualMs() - ultimaLeitura.instante_ms) <= VALIDADE_SENSOR_MS;
-}
-
 static bool busy_control(void) {
   return executando || emMovimento;
 }
 
-static void cancel_op(const char *msg, cancellation_reason motivo_cancelamento) {
-  switch (motivo_cancelamento)
-  {
-    case MOTIVO_COMANDO:
-        pararEsteira();
-        executando = false;
-        emMovimento = false;
-        xQueueReset(filaComandos);
-        registrar(msg);
-
-      break;
-    case MOTIVO_SENSOR:
-        pararEsteira();
-        executando = false;
-        emMovimento = false;
-        xQueueReset(filaComandos);
-        registrar(msg);
-      break;
-    default:
-        ESP_LOGE(TAG, "Motivo de cancelamento desconhecido.");
-      break;
-  }
-
-}
-
-static void atualizarSensor(void) {
-  LeituraSensor leitura;
-  if (xQueueReceive(filaSensor, &leitura, 0) == pdTRUE) {
-    ultimaLeitura = leitura;
-    leituraRecebida = true;
-  }
-  if (!esteiraLigada) return;
-  if (!sensorValido()) {
-      // cancel_op("Ciclo cancelado: sensor sem leitura valida. Confira o sensor e envie iniciar.", MOTIVO_SENSOR);
-      // ESP_LOGI(TAG, "Medição do sensor: %d", ultimaLeitura.erro);
-  } else if (ultimaLeitura.distancia_cm < LIMITE_DISTANCIA) {
-    pararEsteira();
-    // Antecipar a etapa DESLIGAR_ESTEIRA, que conta o tempo de acomodacao.
-    espera = 0;
-    registrar("Objeto detectado a menos de 12 cm: esteira parada.");
-    const esp_err_t erro = mqtt_publish(TOPICO_CARRINHO, "Iniciar", 1, false);
-    if (erro == ESP_OK) {
-      ESP_LOGI(TAG, "Deteccao: comando Iniciar enviado para %s", TOPICO_CARRINHO);
-    } else {
-      ESP_LOGE(TAG, "Falha ao enviar Iniciar para o carrinho: %s", esp_err_to_name(erro));
-    }
-  }
+static void cancel_op(const char *msg) {
+  pararEsteira();
+  executando = false;
+  emMovimento = false;
+  xQueueReset(filaComandos);
+  registrar(msg);
 }
 
 static void mover(uint8_t braco, const Pose *p) {
@@ -215,8 +178,7 @@ static void atualizar(void) {
   if (proximaEtapa >= TOTAL_ETAPAS) {
     pararEsteira();
     executando = false;
-    ESP_LOGI(TAG, "Ciclo concluido. Mandando comando MQTT para o carrinho.");
-    mqtt_publish(TOPICO_CARRINHO, "Finalizar", 1, false);
+    enviarCarrinho("Finalizar");
     registrar("Ciclo concluido. Envie i para repetir.");
     return;
   }
@@ -229,26 +191,13 @@ static void atualizar(void) {
       mover(e->braco, &(Pose){posicao[e->braco][0], posicao[e->braco][1], posicao[e->braco][2], e->pose.garra});
       break;
     case LIGAR_ESTEIRA:
-      // if (!sensorValido()) {
-      // cancel_op("Ciclo cancelado: sensor sem leitura valida. Confira o sensor e envie iniciar.", MOTIVO_SENSOR);
-      //   return;
-      // }
-      if (sensorValido() && ultimaLeitura.distancia_cm < LIMITE_DISTANCIA) {
-        pararEsteira();
-        espera = 0;
-        const esp_err_t erro = mqtt_publish(TOPICO_CARRINHO, "Iniciar", 1, false);
-        if (erro != ESP_OK) {
-          ESP_LOGE(TAG, "Falha ao enviar Iniciar para o carrinho: %s", esp_err_to_name(erro));
-        }
-        registrar("Objeto ja detectado a menos de 12 cm: esteira permanece parada.");
-        return;
-      }
-      gpio_set_level(PIN_RELE, RELE_LIGADO);
-      esteiraLigada = true;
+      iniciarEsteira();
       break;
-    case DESLIGAR_ESTEIRA: 
-        pararEsteira();     
-    break;
+    case DESLIGAR_ESTEIRA:
+      pararEsteira();
+      // O cubo chegou ao fim da esteira: o carrinho pode iniciar a entrega.
+      enviarCarrinho("Iniciar");
+      break;
   }
 
   registrar(e->mensagem);
@@ -256,7 +205,6 @@ static void atualizar(void) {
   espera = e->tempo;
 }
 
-// O sensor e iniciado pela propria tarefa de medicao.
 esp_err_t config_pins(void){
   esp_err_t ret;
   bool done = true;
@@ -330,7 +278,7 @@ static void executarComandoJson(const ComandoJson *comando) {
     case JSON_ABRIR_GARRA: alvo[3] = b == 0 ? ABERTA_1 : ABERTA_2; break;
     case JSON_FECHAR_GARRA: alvo[3] = b == 0 ? FECHADA_1 : FECHADA_2; break;
     case JSON_REPOUSO: {
-      const Pose repouso = {REPOUSO, b == 0 ? ABERTA_1 : ABERTA_2};
+      const Pose repouso = b == 0 ? (Pose){REPOUSO, ABERTA_1} : (Pose){REPOUSO_2, ABERTA_2};
       alvo[0] = repouso.base;
       alvo[1] = repouso.ombro;
       alvo[2] = repouso.cotovelo;
@@ -389,7 +337,7 @@ static void taskControle() {
     // Se i e p chegarem no mesmo periodo, p prevalece.
     // Usasse o & sozinho para verificação bit a bit, para não da conflito com outros bits.
     if (comandos & CMD_PARAR) { 
-      cancel_op("Cancelado. Reposicione bracos e cubo antes de reiniciar.", MOTIVO_COMANDO);
+      cancel_op("Cancelado. Reposicione bracos e cubo antes de reiniciar.");
     } else {
 
       if (comandos & CMD_INICIAR){
@@ -401,8 +349,6 @@ static void taskControle() {
       }
       
     }
-
-    atualizarSensor();
 
     estavaMovendo = emMovimento;
     atualizarMovimento();
@@ -463,51 +409,14 @@ static void aoConectarMqtt(bool conectado, void *ctx) {
 // Serial e rede ficam fora do controle: imprimir e publicar podem bloquear.
 static void taskLog(void *parameter) {
   (void)parameter;
-  const char *mensagem = NULL;
+  Mensagem m;
   for (;;) {
-    if (xQueueReceive(filaMensagens, &mensagem, portMAX_DELAY) != pdTRUE) continue;
-        ESP_LOGI("task_log", "%s", mensagem);
-    if (if_mqtt_conectado()) mqtt_publish(TOPICO_LOG, mensagem, 0, false);
-  }
-}
-
-// Esta tarefa somente mede. Nunca escreve no rele nem no estado do ciclo.
-static void task_esteira_with_ultrasonic(void *parameter) {
-  
-  const ultrasonic_sensor_t sensor = {
-    .trigger_pin = TRIGGER_GPIO,
-    .echo_pin = ECHO_GPIO
-  };
-  const esp_err_t inicializacao = ultrasonic_init(&sensor);
-  if (inicializacao != ESP_OK) {
-    const LeituraSensor leitura = {
-      .erro = inicializacao, .instante_ms = tempoAtualMs()
-    };
-    xQueueOverwrite(filaSensor, &leitura);
-    ESP_LOGE("ultrasonic", "Falha ao iniciar sensor: %s", esp_err_to_name(inicializacao));
-    vTaskDelete(NULL);
-    return;
-  }
-  esp_err_t erroAnterior = ESP_OK;
-  for (;;) {
-    LeituraSensor leitura = {0};
-    leitura.erro = ultrasonic_measure_cm(&sensor, MAX_DISTANCE_CM, &leitura.distancia_cm);
-    // Eco alem de MAX_DISTANCE_CM: nada na frente do sensor. E leitura valida.
-    if (leitura.erro == ESP_ERR_ULTRASONIC_ECHO_TIMEOUT) {
-      leitura.erro = ESP_OK;
-      leitura.distancia_cm = MAX_DISTANCE_CM;
+    if (xQueueReceive(filaMensagens, &m, portMAX_DELAY) != pdTRUE) continue;
+    ESP_LOGI("task_log", "[%s] %s", m.topico, m.texto);
+    const esp_err_t erro = mqtt_publish(m.topico, m.texto, m.qos, false);
+    if (erro != ESP_OK && m.qos > 0) {
+      ESP_LOGE("task_log", "Falha ao publicar \"%s\" em %s: %s", m.texto, m.topico, esp_err_to_name(erro));
     }
-    // Loga so quando o estado muda, para nao inundar a Serial a cada 100 ms.
-    // if (leitura.erro != erroAnterior) {
-    //   if (leitura.erro == ESP_OK) ESP_LOGI("ultrasonic", "Leituras normalizadas.");
-    //   // 0x200: eco preso do ping anterior; 0x201: sem resposta (fiacao/alimentacao).
-    //   else ESP_LOGW("ultrasonic", "Falha na medicao: 0x%x", (unsigned)leitura.erro);
-    //   erroAnterior = leitura.erro;
-    // }
-    leitura.instante_ms = tempoAtualMs();
-    xQueueOverwrite(filaSensor, &leitura);
-    // ESP_LOGI(TAG, "Distancia: %lu cm, erro: 0x%x", (unsigned long)leitura.distancia_cm, (unsigned)leitura.erro);    
-    vTaskDelay(ticks(PERIODO_SENSOR_MS));
   }
 }
 
@@ -528,16 +437,13 @@ void app_main(void) {
     return;
   }
 
-  //Criando as filas de mensagens, comandos e sensor. Tamanho definido para evitar bloqueio do controle.
-  filaMensagens = xQueueCreate(24, sizeof(const char *));
+  // Filas de mensagens e comandos. Tamanho definido para evitar bloqueio do controle.
+  filaMensagens = xQueueCreate(24, sizeof(Mensagem));
   filaComandos = xQueueCreate(8, sizeof(ComandoJson));
-  filaSensor = xQueueCreate(1, sizeof(LeituraSensor));
 
-  if (filaMensagens == NULL || filaComandos == NULL || filaSensor == NULL) {
+  if (filaMensagens == NULL || filaComandos == NULL) {
     if (filaMensagens) vQueueDelete(filaMensagens);
     if (filaComandos) vQueueDelete(filaComandos);
-    if (filaSensor) vQueueDelete(filaSensor);
-    filaSensor = NULL;
     filaMensagens = filaComandos = NULL;
     pararEsteira();
     ESP_LOGE(TAG, "Falha ao criar fila RTOS. Reinicie a ESP32.");
@@ -547,8 +453,6 @@ void app_main(void) {
   if (xTaskCreate(taskControle, "Controle", 4096, NULL, 2, &controleHandle) != pdPASS) {
     vQueueDelete(filaMensagens);
     vQueueDelete(filaComandos);
-    vQueueDelete(filaSensor);
-    filaSensor = NULL;
     filaComandos = NULL;
     filaMensagens = NULL;
     pararEsteira();
@@ -556,14 +460,9 @@ void app_main(void) {
     return;
   }
 
-  // Sem esta tarefa as mensagens ainda saem pelo MQTT; a fila cheia apenas descarta.
+  // Sem esta tarefa nenhuma mensagem e publicada; a fila cheia apenas descarta.
   if (xTaskCreate(taskLog, "Log", 4096, NULL, 1, NULL) != pdPASS) {
-    ESP_LOGE(TAG, "Falha ao criar tarefa de log; mensagens somente por MQTT.");
-  }
-
-  // Sem produtor, sensorValido() impede ligar a esteira.
-  if (xTaskCreate(task_esteira_with_ultrasonic, "Sensor", 4096, NULL, 1, NULL) != pdPASS) {
-    ESP_LOGE(TAG, "Falha ao criar tarefa do sensor: etapa da esteira bloqueada.");
+    ESP_LOGE(TAG, "Falha ao criar tarefa de log; log e comandos ao carrinho desativados.");
   }
 
   // MQTT conecta quando o Wi-Fi recebe IP. E a unica entrada de comandos.
@@ -572,7 +471,4 @@ void app_main(void) {
   if (mqtt_init() != ESP_OK) {
     ESP_LOGE(TAG, "Falha ao iniciar MQTT; nenhum comando sera recebido.");
   }
-
-  mqtt_publish(TOPICO_CARRINHO, "Iniciar", 1, false);
-
 }

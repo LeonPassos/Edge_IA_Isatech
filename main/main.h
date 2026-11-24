@@ -12,7 +12,6 @@
 #include <stdatomic.h>
 #include <assert.h>
 #include <driver/gpio.h>
-#include <driver/gpio.h>
 #include <esp_mac.h>
 #include <esp_timer.h>
 #include <esp_err.h>
@@ -33,9 +32,6 @@
 #include <esp_wifi.h>
 #include "wifi/wifi.h"
 #include "nvs_flash.h"
-
-//Ultrasonic
-#include "ultrasonic/ultrasonic.h"
 
 //Servo
 #include <driver/ledc.h>
@@ -62,11 +58,6 @@ typedef enum {
     DESLIGAR_ESTEIRA,
 } Acao;
 
-typedef enum  {
-  MOTIVO_SENSOR, 
-  MOTIVO_COMANDO 
-}cancellation_reason;
-
 typedef struct {
   Acao acao;
   uint8_t braco;
@@ -75,11 +66,12 @@ typedef struct {
   const char *mensagem;
 } Etapa;
 
+// Item da fila de saida: textos estaticos publicados por taskLog, fora do controle.
 typedef struct {
-  esp_err_t erro;
-  uint32_t distancia_cm;
-  uint32_t instante_ms;
-} LeituraSensor;
+  const char *topico;
+  const char *texto;
+  uint8_t qos;
+} Mensagem;
 
 // ESP32 DevKit classica. Ordem: BASE, OMBRO, COTOVELO, GARRA.
 typedef struct {

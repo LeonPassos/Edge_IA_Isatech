@@ -1,15 +1,14 @@
 # Controle dos servos por JSON e MQTT
 
-Publique em `edge_ia/comando`, sem retain. As respostas chegam em
-`edge_ia/status`. Envie um objeto JSON por mensagem, com ate 256 bytes.
+Publique em `isatech/comando`, sem retain. As respostas chegam em
+`isatech/log`. Envie um objeto JSON por mensagem, com ate 256 bytes.
 
 ```json
 {"action":"mexer_ombro","braco":0,"angulo":90}
 ```
 
 `braco` e opcional (padrao 0). O indice 0 identifica o primeiro braco;
-1 identifica o segundo, que so funciona quando configurado e ativado em
-`main/main.c` (`BRACOS_ATIVOS`).
+1 identifica o segundo braco (`BRACOS_ATIVOS` em `main/main.c`).
 
 | action | Campos adicionais | Resultado |
 | --- | --- | --- |
@@ -19,7 +18,7 @@ Publique em `edge_ia/comando`, sem retain. As respostas chegam em
 | `mexer_garra` | `braco`, `angulo` | Move a garra para um angulo |
 | `abrir_garra` | `braco` | Usa `ABERTA_1` ou `ABERTA_2` |
 | `fechar_garra` | `braco` | Usa `FECHADA_1` ou `FECHADA_2` |
-| `repouso` | `braco` | Usa a pose `REPOUSO` com a garra aberta |
+| `repouso` | `braco` | Usa `REPOUSO` (braco 0) ou `REPOUSO_2` (braco 1) com a garra aberta |
 | `iniciar` | Nenhum | Inicia a sequencia automatica |
 | `parar` | Nenhum | Interrompe movimento e ciclo, desliga esteira e limpa a fila |
 
@@ -39,7 +38,7 @@ Exemplos (publique cada linha separadamente, aguardando a conclusao):
 ```
 
 `repouso` corresponde a `{MOVER, 0, {REPOUSO, ABERTA_1}, ...}` para o
-primeiro braco. O movimento usa a velocidade e a rampa suave existentes;
+primeiro braco e a `{MOVER, 1, {REPOUSO_2, ABERTA_2}, ...}` para o segundo. O movimento usa a velocidade e a rampa suave existentes;
 o JSON nao adiciona o tempo de acomodacao `MOVIMENTO_MS` da sequencia.
 
 Enquanto houver movimento ou ciclo em andamento, novos movimentos manuais
@@ -52,13 +51,13 @@ Os comandos de texto `i`/`iniciar` e `p`/`parar` continuam disponiveis.
 Exemplo no PowerShell com o cliente Mosquitto instalado:
 
 ```powershell
-mosquitto_sub -h 192.168.1.179 -t edge_ia/status
+mosquitto_sub -h 192.168.10.110 -t isatech/log
 # Em outro terminal:
-'{"action":"mexer_ombro","braco":0,"angulo":90}' | mosquitto_pub -h 192.168.1.179 -t edge_ia/comando -s
+'{"action":"mexer_ombro","braco":0,"angulo":90}' | mosquitto_pub -h 192.168.10.110 -t isatech/comando -s
 ```
 
-A biblioteca `main/comando_json.h` expoe `comandoJsonParse(dados, tamanho,
+A biblioteca `main/comandos/comando_json.h` expoe `comandoJsonParse(dados, tamanho,
 &comando)`: recebe bytes com tamanho explicito, valida e devolve um
-`ComandoJson` por valor. Ela nao acessa servos nem MQTT. `mqtt.c` reconstroi
-payloads fragmentados e envia o comando por fila FreeRTOS; somente
+`ComandoJson` por valor. Ela nao acessa servos nem MQTT. O callback MQTT em
+`main.c` valida o comando e o envia por fila FreeRTOS; somente
 `taskControle`, em `main.c`, acessa os atuadores.
