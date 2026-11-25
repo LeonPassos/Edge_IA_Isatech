@@ -7,7 +7,8 @@ Wi-Fi usa `esp_wifi` e MQTT usa `esp-mqtt`, a unica entrada de comandos.
 ## Compilar e gravar
 
 Antes da primeira compilacao, copie `main/credenciais.exemplo.h` para
-`main/credenciais.h` e preencha SSID e senha. Esse arquivo e ignorado pelo git.
+`main/credenciais.h` e preencha SSID, senha e o endereco do broker MQTT.
+Esse arquivo e ignorado pelo git.
 
 Abra um terminal com o ambiente ESP-IDF exportado, ou use a extensao
 ESP-IDF do VS Code. O alvo configurado e `esp32` e a porta atual e `COM6`.
@@ -33,31 +34,36 @@ particao de aplicacao de 1500 KB.
 
 | Arquivo ou pasta | Responsabilidade |
 | --- | --- |
-| `main/main.c` | Inicializacao, tarefas, poses, sequencia e controle dos atuadores |
-| `main/Defines.h` | Topicos, pulsos PWM, tempos, poses e polaridade do rele |
-| `main/credenciais.h` | SSID e senha do Wi-Fi (local, fora do git) |
+| `main/main.c` | Inicializacao dos modulos, na ordem segura |
+| `main/celula/` | Maquina de estados: ciclo, loop, cancelamento e comandos manuais |
+| `main/sequencia/` | Tabelas de etapas: ciclo completo e retorno ao repouso |
+| `main/bracos/` | Configuracao dos servos e tarefa de interpolacao dos movimentos |
+| `main/esteira/` | Rele da esteira |
+| `main/botao/` | Botao fisico: 1 toque, 2 toques e toque longo |
+| `main/supervisao/` | Traduz os comandos MQTT em eventos |
+| `main/eventos/` | Fila unica de eventos consumida pela maquina de estados |
+| `main/saida/` | Fila e tarefa de log serial e publicacoes MQTT |
 | `main/servo/` | Driver de servo posicional com LEDC |
 | `main/comandos/` | Parser e validacao dos comandos JSON |
-| `main/mqtt/` | Cliente MQTT, conectado ao broker quando o Wi-Fi recebe IP |
-| `main/wifi/` | Wi-Fi em modo estacao com reconexao automatica |
+| `main/mqtt/`, `main/wifi/` | Cliente MQTT e Wi-Fi em modo estacao |
+| `main/Defines.h` | Topicos, pinos, tempos, poses e polaridade do rele |
+| `main/credenciais.h` | Wi-Fi e broker (local, fora do git) |
 | `docs/` | Protocolo de comandos e datasheet |
 
 ## Tarefas e sincronizacao
 
-- `taskControle`: prioridade 2, periodo de 10 ms. Processa comandos,
-  interpola os angulos, avanca a sequencia e controla o rele. Depois da
-  inicializacao, somente essa tarefa altera os atuadores.
-- `taskLog`: prioridade 1. Esvazia a fila de saida: imprime no monitor
-  serial e publica no MQTT, tanto o log quanto os comandos ao carrinho.
-  Assim a tarefa de controle nunca bloqueia em rede.
-- A tarefa interna do cliente MQTT recebe os comandos.
+| Tarefa | Prioridade | Nucleo | Funcao |
+| --- | --- | --- | --- |
+| `Bracos` | 5 | 1 | Interpola os servos a cada 20 ms durante um movimento; ociosa, dorme |
+| `Celula` | 4 | 1 | Maquina de estados; dorme ate chegar um evento |
+| `Botao` | 3 | 1 | Le o botao a cada 10 ms (debounce e contagem de toques) |
+| `Saida` | 1 | - | Log serial e publicacoes MQTT |
 
-Comandos de iniciar/parar usam notificacoes FreeRTOS; parar prevalece se
-ambos estiverem pendentes. Movimentos manuais usam fila de comandos por
-valor. A fila de saida guarda ponteiros para textos estaticos e descarta
-mensagens se estiver cheia.
-
-Tempos e rampas usam `esp_timer_get_time()`, convertido para milissegundos.
+Botao, MQTT, fim de movimento e fim de espera chegam todos como eventos na
+mesma fila; somente a tarefa `Celula` decide e somente `Bracos` escreve nos
+servos. `parar` entra na frente da fila. Cada movimento e cada espera tem um
+identificador, para que a conclusao de algo ja abortado seja ignorada. As
+esperas usam `esp_timer`. Nenhuma tarefa de controle publica em rede.
 
 ## Montagem e calibracao
 
@@ -80,9 +86,20 @@ boot, a flash e configurada para 1,8 V e a placa nao inicia.
 
 ## Operacao
 
-`i` ou `iniciar` pelo MQTT inicia um ciclo; `p` ou `parar` cancela o ciclo,
-interrompe a rampa e desliga a esteira. Reposicione a montagem antes de
-reiniciar um ciclo cancelado.
+| Botao (GPIO 32) | MQTT | Efeito |
+| --- | --- | --- |
+| 1 toque | `i` / `iniciar` | Inicia o loop: os ciclos se repetem |
+| 2 toques | `c` / `cancelar` | Termina o ciclo atual e para em repouso. Parado: leva os bracos ao repouso |
+| Segurar 2 s | `p` / `parar` | Aborta na hora: para os bracos e desliga a esteira |
+| - | `ciclo` | Executa um unico ciclo |
+
+Um toque confirma depois de 400 ms sem segundo toque. Um `iniciar` durante
+um cancelamento pendente desfaz o cancelamento. Depois de abortar,
+reposicione a montagem antes de reiniciar.
+
+Ligacao do botao: entre o GPIO 32 e o GND, sem resistor (pull-up interno).
+Com fio longo, um resistor externo de 10 kOhm para 3,3 V e um capacitor de
+100 nF para o GND reduzem ruido.
 
 Sequencia: o braco 1 leva o cubo ate a esteira e volta ao repouso; a
 esteira funciona por `ESTEIRA_MS` (6000 ms) e para; apos `ACOMODAR_MS` o
@@ -95,21 +112,21 @@ rampa e configurada por `VELOCIDADE_GRAUS_S`.
 
 ## Rede e MQTT
 
-O broker fica em `main/mqtt/mqtt.h` (`mqtt://192.168.10.110:1883`).
+O broker e definido por `MQTT_BROKER_URI` em `main/credenciais.h`.
 O cliente usa DHCP, reconexao MQTT a cada 5 segundos e keepalive de 15 s.
 
 | Topico | Direcao | Conteudo |
 | --- | --- | --- |
 | `isatech/comando` | Recebe | JSON ou comandos de iniciar/parar, sem retain |
 | `isatech/log` | Publica | Mensagens do controle |
-| `isatech/carrinho` | Publica (QoS 1) | `Iniciar` ao desligar a esteira; `Finalizar` ao fim do ciclo |
+| `isatech/carrinho` | Publica (QoS 1) | `Iniciar` ao desligar a esteira; `Finalizar` ao fim de cada ciclo |
 | `isatech/status` | Publica, retido | `online` e Last Will `offline` |
 
 ```powershell
-mosquitto_sub -h 192.168.10.110 -t "isatech/#" -v
+mosquitto_sub -h <ip-do-broker> -t "isatech/#" -v
 ```
 
 ## Validacao
 
 A compilacao verifica o firmware e gera o binario. O funcionamento fisico
-dos servos e do rele deve ser conferido na bancada apos gravar.
+dos servos, do rele e do botao deve ser conferido na bancada apos gravar.

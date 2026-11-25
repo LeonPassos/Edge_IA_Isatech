@@ -10,18 +10,20 @@
 #define TOPICO_CARRINHO     "isatech/carrinho" // "Iniciar" ao fim da esteira, "Finalizar" ao fim do ciclo
 #define MQTT_TOPICO_ESTADO  "isatech/status" //online ou offline
 
-// Bits de notificacao enviados a taskControle pelo MQTT.
-// Se iniciar e parar estiverem pendentes juntos, parar prevalece.
-#define CMD_INICIAR (1UL << 0)
-#define CMD_PARAR   (1UL << 1)
-#define CMD_JSON    (1UL << 2) // Ha comando novo em filaComandos.
-
 #define SERVO_MIN_US 500
 #define SERVO_MAX_US 2500
 
 #define PIN_RELE GPIO_NUM_33
+
+// Botao entre o GPIO e o GND (pull-up interno).
+#define PIN_BOTAO GPIO_NUM_32
+#define BOTAO_PERIODO_MS   10    // leitura
+#define BOTAO_DEBOUNCE_MS  30    // nivel estavel para aceitar a mudanca
+#define BOTAO_DUPLO_MS     400   // janela para o segundo toque
+#define BOTAO_LONGO_MS     2000  // segurar para abortar
+
 #define ATUALIZACAO_SERVO_MS 20
-#define VELOCIDADE_GRAUS_S 50.0f
+#define VELOCIDADE_GRAUS_S 75.0f
 #define VELOCIDADE_FECHAR_GARRA_2_GRAUS_S 20.0f
 // Rele ativo em nivel baixo: IN em GND liga; IN em nivel alto desliga.
 #define RELE_LIGADO 0
@@ -51,9 +53,5 @@
 #define ACIMA_ESTEIRA_2         90, 150, 90
 #define ENTREGA_SAIDA           180, 130, 120
 
-
-
-// Depois do app_main, somente taskControle acessa atuadores e estado da sequencia.
-#define PERIODO_CONTROLE_MS 10
 
 #endif // DEFINES_H

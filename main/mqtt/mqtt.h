@@ -6,10 +6,10 @@
 #include "wifi/wifi.h"
 #include "../main.h"
 
-#define MQTT_BROKER_URI     "mqtt://192.168.10.110:1883"
+// MQTT_BROKER_URI fica em credenciais.h (local, fora do git).
 #define MQTT_KEEPALIVE_S    15
 #define MQTT_RECONEXAO_MS   5000
-#define MQTT_PRIORIDADE     1     // Abaixo do controle (2): rede nao atrasa os servos.
+#define MQTT_PRIORIDADE     1     // Abaixo das tarefas de controle: rede nao atrasa os servos.
 
 
 

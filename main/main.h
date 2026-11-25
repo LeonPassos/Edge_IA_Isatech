@@ -66,20 +66,4 @@ typedef struct {
   const char *mensagem;
 } Etapa;
 
-// Item da fila de saida: textos estaticos publicados por taskLog, fora do controle.
-typedef struct {
-  const char *topico;
-  const char *texto;
-  uint8_t qos;
-} Mensagem;
-
-// ESP32 DevKit classica. Ordem: BASE, OMBRO, COTOVELO, GARRA.
-typedef struct {
-  const char *nome;
-  int pino;
-  int minimo;
-  int maximo;
-  int inicial;
-} ServoCfg;
-
 #endif // __MAIN_H__

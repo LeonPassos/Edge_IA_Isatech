@@ -19,8 +19,10 @@ Publique em `isatech/comando`, sem retain. As respostas chegam em
 | `abrir_garra` | `braco` | Usa `ABERTA_1` ou `ABERTA_2` |
 | `fechar_garra` | `braco` | Usa `FECHADA_1` ou `FECHADA_2` |
 | `repouso` | `braco` | Usa `REPOUSO` (braco 0) ou `REPOUSO_2` (braco 1) com a garra aberta |
-| `iniciar` | Nenhum | Inicia a sequencia automatica |
-| `parar` | Nenhum | Interrompe movimento e ciclo, desliga esteira e limpa a fila |
+| `iniciar` | Nenhum | Inicia o loop: os ciclos se repetem ate cancelar |
+| `ciclo` | Nenhum | Executa um unico ciclo e para |
+| `cancelar` | Nenhum | Termina o ciclo atual e para em repouso; parado, leva os bracos ao repouso |
+| `parar` | Nenhum | Aborta: interrompe movimento e ciclo na hora e desliga a esteira |
 
 `angulo` e obrigatorio nas acoes `mexer_*`: inteiro entre 0 e 180,
 tambem respeitando os limites configurados do servo. Os outros eixos
@@ -34,6 +36,7 @@ Exemplos (publique cada linha separadamente, aguardando a conclusao):
 {"action":"fechar_garra","braco":0}
 {"action":"repouso","braco":0}
 {"action":"iniciar"}
+{"action":"cancelar"}
 {"action":"parar"}
 ```
 
@@ -42,22 +45,25 @@ primeiro braco e a `{MOVER, 1, {REPOUSO_2, ABERTA_2}, ...}` para o segundo. O mo
 o JSON nao adiciona o tempo de acomodacao `MOVIMENTO_MS` da sequencia.
 
 Enquanto houver movimento ou ciclo em andamento, novos movimentos manuais
-sao recusados com uma mensagem de controle ocupado. A fila de transporte
-tem oito entradas; ela nao agenda uma sequencia de movimentos. Aguarde
-`Comando JSON: movimento concluido.` antes do proximo movimento manual.
-`parar` tem prioridade sobre `iniciar` quando ambos estao pendentes.
-Os comandos de texto `i`/`iniciar` e `p`/`parar` continuam disponiveis.
+sao recusados com uma mensagem de controle ocupado. Os comandos nao sao
+agendados: aguarde `Comando JSON: movimento concluido.` antes do proximo
+movimento manual. `parar` entra na frente de qualquer evento pendente.
+Tambem sao aceitos como texto simples: `i`/`iniciar`, `ciclo`,
+`c`/`cancelar` e `p`/`parar`.
 
 Exemplo no PowerShell com o cliente Mosquitto instalado:
 
 ```powershell
-mosquitto_sub -h 192.168.10.110 -t isatech/log
+mosquitto_sub -h <ip-do-broker> -t isatech/log
 # Em outro terminal:
-'{"action":"mexer_ombro","braco":0,"angulo":90}' | mosquitto_pub -h 192.168.10.110 -t isatech/comando -s
+'{"action":"mexer_ombro","braco":0,"angulo":90}' | mosquitto_pub -h <ip-do-broker> -t isatech/comando -s
 ```
+
+Os mesmos comandos de ciclo existem no botao (GPIO 32): 1 toque = `iniciar`,
+2 toques = `cancelar`, segurar 2 s = `parar`.
 
 A biblioteca `main/comandos/comando_json.h` expoe `comandoJsonParse(dados, tamanho,
 &comando)`: recebe bytes com tamanho explicito, valida e devolve um
-`ComandoJson` por valor. Ela nao acessa servos nem MQTT. O callback MQTT em
-`main.c` valida o comando e o envia por fila FreeRTOS; somente
-`taskControle`, em `main.c`, acessa os atuadores.
+`ComandoJson` por valor. Ela nao acessa servos nem MQTT. O modulo
+`main/supervisao/` valida o comando e o envia a fila de eventos; a maquina
+de estados em `main/celula/` decide o que fazer.

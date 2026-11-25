@@ -32,6 +32,8 @@ bool comandoJsonParse(const char *dados, size_t tamanho, ComandoJson *saida) {
   if (braco) comando.braco = (uint8_t)braco->valueint;
   const char *acao = action->valuestring;
   if (strcmp(acao, "iniciar") == 0) comando.acao = JSON_INICIAR;
+  else if (strcmp(acao, "ciclo") == 0) comando.acao = JSON_CICLO;
+  else if (strcmp(acao, "cancelar") == 0) comando.acao = JSON_CANCELAR;
   else if (strcmp(acao, "parar") == 0) comando.acao = JSON_PARAR;
   else if (strcmp(acao, "abrir_garra") == 0) comando.acao = JSON_ABRIR_GARRA;
   else if (strcmp(acao, "fechar_garra") == 0) comando.acao = JSON_FECHAR_GARRA;
@@ -53,7 +55,9 @@ bool comandoJsonParse(const char *dados, size_t tamanho, ComandoJson *saida) {
     comando.angulo = angulo->valueint;
   }
   if (comando.acao != JSON_EIXO && angulo) goto fim;
-  if ((comando.acao == JSON_INICIAR || comando.acao == JSON_PARAR) && braco) goto fim;
+  const bool global = comando.acao == JSON_INICIAR || comando.acao == JSON_CICLO ||
+                      comando.acao == JSON_CANCELAR || comando.acao == JSON_PARAR;
+  if (global && braco) goto fim;
   *saida = comando;
   valido = true;
 fim:

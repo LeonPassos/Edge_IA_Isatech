@@ -4,8 +4,10 @@
 #include "../main.h"
 
 typedef enum {
-  JSON_INICIAR, 
-  JSON_PARAR, 
+  JSON_INICIAR,   // inicia o loop
+  JSON_CICLO,     // um ciclo e para
+  JSON_CANCELAR,  // termina o ciclo atual e para (cancelamento suave)
+  JSON_PARAR,     // para tudo imediatamente
   JSON_EIXO, 
   JSON_ABRIR_GARRA,
   JSON_FECHAR_GARRA, 
