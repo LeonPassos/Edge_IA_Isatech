@@ -33,25 +33,8 @@
 #define ESTEIRA_MS 6000 // Esteira funciona por tempo fixo.
 #define ACOMODAR_MS 700
 
-// EXEMPLOS: calibrar todos os angulos para a geometria real, sem carga.
-// Neste exemplo, abrir reduz o angulo. Calibrar em passos de 5 graus.
-#define ABERTA_1 20
-#define FECHADA_1 90
-#define ABERTA_2 110
-#define FECHADA_2 90
-// Base, ombro e cotovelo de cada posicao; a garra vem em cada etapa.
-#define REPOUSO                 90, 120, 90
-#define REPOUSO_2               90, 150, 50
-#define ACIMA_CUBO              0, 120, 90
-#define DESCER_PARA_CUBO        0, 75,  90
-#define PEGA_CUBO               0, 75,  110
-#define ACIMA_ESTEIRA_1         85, 130, 115
-#define ENTREGA_ESTEIRA         85, 100, 115
-
-#define PARA_ESTEIRA_2          90, 150, 50
-#define PEGA_CUBO_ESTEIRA_2     90, 135, 90
-#define ACIMA_ESTEIRA_2         90, 150, 90
-#define ENTREGA_SAIDA           180, 130, 120
+// Os angulos das poses ficam na NVS e sao alterados em tempo de execucao
+// (set_position). Valores de fabrica: tabela em main/posicoes/posicoes.c.
 
 
 #endif // DEFINES_H

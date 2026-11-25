@@ -23,4 +23,10 @@ bool bracos_mover_eixo(uint8_t braco, uint8_t eixo, int angulo, uint32_t id);
 // Interrompe o movimento na posicao atual, sem evento de conclusao.
 void bracos_parar(void);
 
+// Angulos do braco neste instante (base, ombro, cotovelo, garra). Durante um
+// movimento, o valor da ultima atualizacao (a cada 20 ms). E o angulo
+// comandado: os servos nao informam a posicao real. Pode ser chamada de
+// qualquer tarefa. ESP_ERR_INVALID_ARG se o braco nao esta ativo.
+esp_err_t get_position(uint8_t braco, Pose *angulos);
+
 #endif // BRACOS_H

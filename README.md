@@ -36,8 +36,10 @@ particao de aplicacao de 1500 KB.
 | --- | --- |
 | `main/main.c` | Inicializacao dos modulos, na ordem segura |
 | `main/celula/` | Maquina de estados: ciclo, loop, cancelamento e comandos manuais |
-| `main/sequencia/` | Tabelas de etapas: ciclo completo e retorno ao repouso |
-| `main/bracos/` | Configuracao dos servos e tarefa de interpolacao dos movimentos |
+| `main/sequencia/` | Ciclo na NVS (`get_sequence`/`set_sequence`) e retorno ao repouso |
+| `main/posicoes/` | Biblioteca de poses na NVS (`set_position`) |
+| `main/tipos.h` | Tipos compartilhados: `Pose`, `Etapa` |
+| `main/bracos/` | Servos, interpolacao dos movimentos e `get_position` |
 | `main/esteira/` | Rele da esteira |
 | `main/botao/` | Botao fisico: 1 toque, 2 toques e toque longo |
 | `main/supervisao/` | Traduz os comandos MQTT em eventos |
@@ -46,7 +48,7 @@ particao de aplicacao de 1500 KB.
 | `main/servo/` | Driver de servo posicional com LEDC |
 | `main/comandos/` | Parser e validacao dos comandos JSON |
 | `main/mqtt/`, `main/wifi/` | Cliente MQTT e Wi-Fi em modo estacao |
-| `main/Defines.h` | Topicos, pinos, tempos, poses e polaridade do rele |
+| `main/Defines.h` | Topicos, pinos, tempos e polaridade do rele |
 | `main/credenciais.h` | Wi-Fi e broker (local, fora do git) |
 | `docs/` | Protocolo de comandos e datasheet |
 
@@ -106,7 +108,9 @@ esteira funciona por `ESTEIRA_MS` (6000 ms) e para; apos `ACOMODAR_MS` o
 braco 2 retira o cubo da esteira e o entrega na saida.
 
 Os comandos JSON permitem movimentos individuais e poses:
-[protocolo e exemplos](docs/comandos-json.md).
+[protocolo e exemplos](docs/comandos-json.md). Os angulos das poses ficam na
+NVS e sao calibrados em tempo de execucao com `set_position`; a ordem das
+etapas e editada com `set_sequence`. Nada disso exige regravar o firmware.
 `MOVIMENTO_MS` e `GARRA_MS` sao pausas apos o movimento; a velocidade da
 rampa e configurada por `VELOCIDADE_GRAUS_S`.
 

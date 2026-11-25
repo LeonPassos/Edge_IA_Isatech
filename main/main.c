@@ -4,7 +4,9 @@
 #include "celula/celula.h"
 #include "esteira/esteira.h"
 #include "eventos/eventos.h"
+#include "posicoes/posicoes.h"
 #include "saida/saida.h"
+#include "sequencia/sequencia.h"
 #include "supervisao/supervisao.h"
 
 static const char *TAG = "main";
@@ -29,6 +31,18 @@ void app_main(void) {
 
   if (saida_init() != ESP_OK || eventos_init() != ESP_OK) {
     ESP_LOGE(TAG, "Falha ao criar filas RTOS. Reinicie a ESP32.");
+    return;
+  }
+
+  // NVS ja iniciada por wifi_init_sta(); as poses sao usadas pelos bracos.
+  if (posicoes_init() != ESP_OK) {
+    ESP_LOGE(TAG, "Falha ao carregar as poses. Reinicie a ESP32.");
+    return;
+  }
+
+  // Depois das poses: as etapas sao validadas contra elas.
+  if (sequencia_init() != ESP_OK) {
+    ESP_LOGE(TAG, "Falha ao carregar a sequencia. Reinicie a ESP32.");
     return;
   }
 

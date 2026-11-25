@@ -1,5 +1,6 @@
 #include "bracos/bracos.h"
 #include "eventos/eventos.h"
+#include "posicoes/posicoes.h"
 
 #define BRACOS_ATIVOS 2
 #define PRIORIDADE    5
@@ -46,7 +47,11 @@ typedef struct {
 
 static QueueHandle_t fila = NULL;
 
-// Estado abaixo: acessado somente pela tarefa dos bracos (apos o init).
+// Protege posicao[][]: escrita pela tarefa dos bracos, lida por get_position.
+static portMUX_TYPE travaPosicao = portMUX_INITIALIZER_UNLOCKED;
+
+// Estado abaixo: acessado somente pela tarefa dos bracos (apos o init),
+// exceto posicao[][], que get_position le sob travaPosicao.
 static Servo servos[2][4];
 static int posicao[2][4];
 static int origem[4], destino[4];
@@ -92,9 +97,13 @@ static void iniciarMovimento(uint8_t braco, const int alvo[4], uint32_t id) {
   duracaoGarra = duracaoMovimento;
   // Somente a garra 2, ao se mover no sentido de fechamento.
   const int deslocamentoGarra = destino[EIXO_GARRA] - origem[EIXO_GARRA];
-  if (braco == 1 &&
-      ((FECHADA_2 < ABERTA_2 && deslocamentoGarra < 0) ||
-       (FECHADA_2 > ABERTA_2 && deslocamentoGarra > 0))) {
+  Pose aberta = {0}, fechada = {0};
+  const bool garras = braco == 1 &&
+      posicoes_ler(1, POSE_GARRA_ABERTA, &aberta) == ESP_OK &&
+      posicoes_ler(1, POSE_GARRA_FECHADA, &fechada) == ESP_OK;
+  if (garras &&
+      ((fechada.garra < aberta.garra && deslocamentoGarra < 0) ||
+       (fechada.garra > aberta.garra && deslocamentoGarra > 0))) {
     const uint32_t duracaoFechamento = (uint32_t)(1500.0f * abs(deslocamentoGarra) / VELOCIDADE_FECHAR_GARRA_2_GRAUS_S);
     if (duracaoFechamento > duracaoGarra) duracaoGarra = duracaoFechamento;
     if (duracaoGarra > duracaoMovimento) duracaoMovimento = duracaoGarra;
@@ -105,14 +114,17 @@ static void iniciarMovimento(uint8_t braco, const int alvo[4], uint32_t id) {
 
 static void atualizarMovimento(void) {
   const uint32_t decorrido = tempoAtualMs() - inicioMovimento;
+  int angulos[4];
   for (uint8_t eixo = 0; eixo < 4; ++eixo) {
     const uint32_t duracao = eixo == EIXO_GARRA ? duracaoGarra : duracaoOutrosEixos;
     const float t = decorrido >= duracao ? 1.0f : (float)decorrido / duracao;
     const float suave = t * t * (3.0f - 2.0f * t);
-    const int angulo = (int)lroundf(origem[eixo] + (destino[eixo] - origem[eixo]) * suave);
-    posicao[bracoMovendo][eixo] = angulo;
-    servo_Set_Angle(&servos[bracoMovendo][eixo], angulo);
+    angulos[eixo] = (int)lroundf(origem[eixo] + (destino[eixo] - origem[eixo]) * suave);
+    servo_Set_Angle(&servos[bracoMovendo][eixo], angulos[eixo]);
   }
+  portENTER_CRITICAL(&travaPosicao);
+  memcpy(posicao[bracoMovendo], angulos, sizeof(angulos));
+  portEXIT_CRITICAL(&travaPosicao);
   if (decorrido >= duracaoMovimento) {
     emMovimento = false;
     const Evento e = {.tipo = EVT_BRACO_CONCLUIDO, .id = idMovimento};
@@ -165,6 +177,14 @@ bool bracos_mover(uint8_t braco, const Pose *pose, uint32_t id) {
 bool bracos_mover_eixo(uint8_t braco, uint8_t eixo, int angulo, uint32_t id) {
   const Pedido p = {.tipo = PEDIDO_EIXO, .braco = braco, .eixo = eixo, .angulo = angulo, .id = id};
   return enviarPedido(&p);
+}
+
+esp_err_t get_position(uint8_t braco, Pose *angulos) {
+  if (braco >= BRACOS_ATIVOS || angulos == NULL) return ESP_ERR_INVALID_ARG;
+  portENTER_CRITICAL(&travaPosicao);
+  *angulos = (Pose){posicao[braco][0], posicao[braco][1], posicao[braco][2], posicao[braco][3]};
+  portEXIT_CRITICAL(&travaPosicao);
+  return ESP_OK;
 }
 
 void bracos_parar(void) {

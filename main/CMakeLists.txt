@@ -8,6 +8,7 @@ idf_component_register(
     "esteira/esteira.c"
     "eventos/eventos.c"
     "mqtt/mqtt.c"
+    "posicoes/posicoes.c"
     "saida/saida.c"
     "sequencia/sequencia.c"
     "servo/servo.c"

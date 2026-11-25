@@ -20,6 +20,7 @@
 #include <freertos/queue.h>
 #include <esp_log.h>
 
+#include "tipos.h"
 #include "comandos/comando_json.h"
 
 //MQTT
@@ -42,28 +43,5 @@
 
 //Defines
 #include "Defines.h"
-
-// Coordenadas em graus. Servo posicional; nao usar servo de rotacao continua.
-typedef struct {
-  int base;
-  int ombro;
-  int cotovelo;
-  int garra;
-} Pose;
-
-typedef enum {
-    MOVER,
-    GARRA,
-    LIGAR_ESTEIRA,
-    DESLIGAR_ESTEIRA,
-} Acao;
-
-typedef struct {
-  Acao acao;
-  uint8_t braco;
-  Pose pose;
-  uint32_t tempo;
-  const char *mensagem;
-} Etapa;
 
 #endif // __MAIN_H__
