@@ -1,4 +1,5 @@
 /build/
+/carrinho/build/
 sdkconfig.old
 managed_components/
 *.log

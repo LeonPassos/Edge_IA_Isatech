@@ -26,7 +26,11 @@ Publique em `isatech/comando`, sem retain. As respostas chegam em
 | `iniciar` | Nenhum | Inicia o loop: os ciclos se repetem ate cancelar |
 | `ciclo` | Nenhum | Executa um unico ciclo e para |
 | `cancelar` | Nenhum | Termina o ciclo atual e para em repouso; parado, leva os bracos ao repouso |
-| `parar` | Nenhum | Aborta: interrompe movimento e ciclo na hora e desliga a esteira |
+| `parar` | Nenhum | Aborta: interrompe movimento e ciclo na hora, desliga a esteira e para o carrinho |
+| `carrinho_p1` | Nenhum | Leva o carrinho ate o fim de curso P1 (ver abaixo) |
+| `carrinho_p2` | Nenhum | Leva o carrinho ate o fim de curso P2 |
+| `carrinho_parar` | Nenhum | Para o carrinho; aceito em qualquer estado |
+| `get_carrinho` | Nenhum | Conexao, estado do carrinho e fins de curso |
 
 `angulo` e obrigatorio nas acoes `mexer_*`: inteiro entre 0 e 180,
 tambem respeitando os limites configurados do servo. Os outros eixos
@@ -155,3 +159,42 @@ A biblioteca `main/comandos/comando_json.h` expoe `comandoJsonParse(dados, taman
 `ComandoJson` por valor. Ela nao acessa servos nem MQTT. O modulo
 `main/supervisao/` valida o comando e o envia a fila de eventos; a maquina
 de estados em `main/celula/` decide o que fazer.
+
+## Carrinho: `carrinho_p1`, `carrinho_p2`, `carrinho_parar`, `get_carrinho`
+
+Os fins de curso ficam na ESP dos bracos (P1 no GPIO 5, P2 no GPIO 17). O
+carrinho tem uma ESP propria e recebe as ordens por ESP-NOW; o protocolo
+esta em `shared/protocolo_carrinho.h`.
+
+```json
+{"action":"get_carrinho"}
+{"action":"carrinho_p2"}
+{"action":"carrinho_p1"}
+{"action":"carrinho_parar"}
+```
+
+Resposta de `get_carrinho`:
+
+```json
+{"conectado":true,"estado":"parado","ultima_parada":"comando","p1":true,"p2":false,"falha_fim_curso":false}
+```
+
+| Campo | Valores |
+| --- | --- |
+| `estado` | `parado`, `indo_p1`, `indo_p2`; `desconectado` sem contato |
+| `ultima_parada` | `boot`, `comando` (inclui chegada no fim de curso), `sem_sinal` (watchdog do carrinho), `tempo_maximo` |
+| `p1`, `p2` | `true` = fim de curso acionado (ou fio rompido) |
+| `falha_fim_curso` | `true` quando P1 e P2 estao acionados juntos |
+
+Regras:
+
+- `carrinho_p1` e `carrinho_p2` so com a celula parada (fora do ciclo).
+- A celula para o carrinho no primeiro contato do fim de curso do destino
+  (leitura a cada 5 ms) e registra `Carrinho chegou em P2.`
+- O carrinho nao anda se: estiver sem conexao; ja estiver no destino; P1 e
+  P2 estiverem acionados juntos (fio rompido ou desconectado).
+- Trajeto com mais de 15 s, ou sem resposta do carrinho por 1 s: a celula
+  para o carrinho e registra a falha.
+- O carrinho tambem para sozinho se ficar 250 ms sem receber a ordem de
+  andar (a celula a repete a cada 50 ms). Uma queda do radio nao deixa o
+  motor ligado.

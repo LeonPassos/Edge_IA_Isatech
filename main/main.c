@@ -1,6 +1,7 @@
 ﻿#include "main.h"
 #include "botao/botao.h"
 #include "bracos/bracos.h"
+#include "carrinho/carrinho.h"
 #include "celula/celula.h"
 #include "esteira/esteira.h"
 #include "eventos/eventos.h"
@@ -12,6 +13,7 @@
 static const char *TAG = "main";
 
 // Tarefas (nucleo 1, exceto saida e MQTT):
+//   Carrinho (6) fins de curso a cada 5 ms e enlace ESP-NOW com o carrinho
 //   Bracos (5)  interpola os servos a cada 20 ms durante um movimento
 //   Celula (4)  maquina de estados; dorme ate chegar um evento
 //   Botao  (3)  le o botao a cada 10 ms
@@ -54,6 +56,11 @@ void app_main(void) {
   if (celula_init() != ESP_OK) {
     ESP_LOGE(TAG, "Falha ao criar a maquina de estados. Reinicie a ESP32.");
     return;
+  }
+
+  // Sem carrinho os bracos ainda funcionam: so registra a falha.
+  if (carrinho_init() != ESP_OK) {
+    ESP_LOGE(TAG, "Falha ao iniciar o carrinho (ESP-NOW ou fins de curso).");
   }
 
   // Botao e MQTT sao entradas independentes: a falha de um nao bloqueia o outro.

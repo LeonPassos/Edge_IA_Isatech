@@ -1,5 +1,6 @@
 #include "celula/celula.h"
 #include "bracos/bracos.h"
+#include "carrinho/carrinho.h"
 #include "esteira/esteira.h"
 #include "eventos/eventos.h"
 #include "posicoes/posicoes.h"
@@ -68,6 +69,7 @@ static void irParaOcioso(void) {
 static void abortar(const char *mensagem) {
   bracos_parar();
   esteira_desligar();
+  carrinho_parar();
   irParaOcioso();
   saida_log(mensagem);
 }
@@ -224,6 +226,18 @@ static void executarGetSequence(void) {
   }
 }
 
+static void executarGetCarrinho(void) {
+  SituacaoCarrinho c;
+  carrinho_situacao(&c);
+  saida_logf("{\"conectado\":%s,\"estado\":\"%s\",\"ultima_parada\":\"%s\",\"p1\":%s,\"p2\":%s,"
+             "\"falha_fim_curso\":%s}",
+             c.conectado ? "true" : "false",
+             c.conectado ? carrinho_nome_estado(c.estadoRemoto) : "desconectado",
+             carrinho_nome_motivo(c.motivoRemoto),
+             c.p1 ? "true" : "false", c.p2 ? "true" : "false",
+             c.falhaFimCurso ? "true" : "false");
+}
+
 static void executarSetPosition(const ComandoJson *c) {
   if (!bracoAtivo(c->braco)) return;
   if (!posicoes_existe(c->braco, c->pose)) {
@@ -324,6 +338,12 @@ static void executarManual(const ComandoJson *c) {
     case JSON_SET_SEQUENCE:
       executarSetSequence(c);
       return;
+    case JSON_CARRINHO_P1:
+      carrinho_ir(SENTIDO_P1);
+      return;
+    case JSON_CARRINHO_P2:
+      carrinho_ir(SENTIDO_P2);
+      return;
     default:
       break;
   }
@@ -402,11 +422,16 @@ static void tratarEvento(const Evento *e) {
       break;
 
     case EVT_COMANDO_MANUAL:
-      // Leituras respondem em qualquer estado; o resto so com a celula parada.
+      // Leituras e parar o carrinho valem em qualquer estado; o resto so com
+      // a celula parada.
       if (e->manual.acao == JSON_GET_POSITION) {
         executarGetPosition(&e->manual);
       } else if (e->manual.acao == JSON_GET_SEQUENCE) {
         executarGetSequence();
+      } else if (e->manual.acao == JSON_GET_CARRINHO) {
+        executarGetCarrinho();
+      } else if (e->manual.acao == JSON_CARRINHO_PARAR) {
+        carrinho_parar();
       } else if (estado == OCIOSO) {
         executarManual(&e->manual);
       } else {

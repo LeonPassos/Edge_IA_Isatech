@@ -94,6 +94,10 @@ static bool lerAcao(const char *acao, ComandoJson *c) {
     {"get_position", JSON_GET_POSITION},
     {"get_sequence", JSON_GET_SEQUENCE},
     {"set_sequence", JSON_SET_SEQUENCE},
+    {"carrinho_p1", JSON_CARRINHO_P1},
+    {"carrinho_p2", JSON_CARRINHO_P2},
+    {"carrinho_parar", JSON_CARRINHO_PARAR},
+    {"get_carrinho", JSON_GET_CARRINHO},
   };
   static const char *const EIXOS[] = {
     "mexer_base", "mexer_ombro", "mexer_cotovelo", "mexer_garra"
@@ -200,6 +204,10 @@ bool comandoJsonParse(const char *dados, size_t tamanho, ComandoJson *saida) {
     case JSON_CANCELAR:
     case JSON_PARAR:
     case JSON_GET_SEQUENCE:
+    case JSON_CARRINHO_P1:
+    case JSON_CARRINHO_P2:
+    case JSON_CARRINHO_PARAR:
+    case JSON_GET_CARRINHO:
       break;
     case JSON_EIXO:
       permitidos |= C_BRACO | C_ANGULO;

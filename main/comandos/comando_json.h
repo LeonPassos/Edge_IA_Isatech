@@ -16,6 +16,10 @@ typedef enum {
   JSON_GET_POSITION,  // angulos do braco neste instante
   JSON_GET_SEQUENCE,  // lista o ciclo com os angulos
   JSON_SET_SEQUENCE,  // edita o ciclo (op)
+  JSON_CARRINHO_P1,   // leva o carrinho ao fim de curso P1
+  JSON_CARRINHO_P2,   // leva o carrinho ao fim de curso P2
+  JSON_CARRINHO_PARAR,
+  JSON_GET_CARRINHO,  // conexao, estado e fins de curso
 } ComandoAcao;
 
 typedef enum {

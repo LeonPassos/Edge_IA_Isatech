@@ -41,6 +41,10 @@ particao de aplicacao de 1500 KB.
 | `main/tipos.h` | Tipos compartilhados: `Pose`, `Etapa` |
 | `main/bracos/` | Servos, interpolacao dos movimentos e `get_position` |
 | `main/esteira/` | Rele da esteira |
+| `main/carrinho/` | Enlace ESP-NOW com o carrinho e parada nos fins de curso |
+| `main/fimcurso/` | Leitura dos fins de curso P1 e P2 |
+| `shared/` | Protocolo ESP-NOW comum a celula e ao carrinho |
+| `carrinho/` | Firmware do carrinho (projeto ESP-IDF separado) |
 | `main/botao/` | Botao fisico: 1 toque, 2 toques e toque longo |
 | `main/supervisao/` | Traduz os comandos MQTT em eventos |
 | `main/eventos/` | Fila unica de eventos consumida pela maquina de estados |
@@ -56,6 +60,7 @@ particao de aplicacao de 1500 KB.
 
 | Tarefa | Prioridade | Nucleo | Funcao |
 | --- | --- | --- | --- |
+| `Carrinho` | 6 | 1 | Le os fins de curso a cada 5 ms e mantem o enlace ESP-NOW |
 | `Bracos` | 5 | 1 | Interpola os servos a cada 20 ms durante um movimento; ociosa, dorme |
 | `Celula` | 4 | 1 | Maquina de estados; dorme ate chegar um evento |
 | `Botao` | 3 | 1 | Le o botao a cada 10 ms (debounce e contagem de toques) |
@@ -82,6 +87,13 @@ Rele da esteira: GPIO 33, ativo em nivel baixo.
 Os pulsos usados sao `SERVO_MIN_US` e `SERVO_MAX_US` em `main/Defines.h`.
 A posicao fisica inicial nao e medida por este firmware: no boot os servos
 vao direto ao angulo inicial configurado.
+
+Fins de curso do carrinho, na ESP dos bracos: contato NC entre o GPIO e o
+GND (pull-up interno). P1 (posicao inicial) no GPIO 5 e P2 (entrega) no
+GPIO 17. Livre = nivel baixo; acionado ou fio rompido = nivel alto, entao um
+fio solto e visto como fim de curso acionado e o carrinho nao anda para
+aquele lado. Com os cabos do trilho longos, use pull-up externo de 10 kOhm
+para 3,3 V. O GPIO 17 nao existe em modulos WROVER (usado pela PSRAM).
 
 Atencao: GPIO 12 e pino de strapping da ESP32. Se estiver em nivel alto no
 boot, a flash e configurada para 1,8 V e a placa nao inicia.
@@ -123,12 +135,31 @@ O cliente usa DHCP, reconexao MQTT a cada 5 segundos e keepalive de 15 s.
 | --- | --- | --- |
 | `isatech/comando` | Recebe | JSON ou comandos de iniciar/parar, sem retain |
 | `isatech/log` | Publica | Mensagens do controle |
-| `isatech/carrinho` | Publica (QoS 1) | `Iniciar` ao desligar a esteira; `Finalizar` ao fim de cada ciclo |
+| `isatech/carrinho` | Publica (QoS 1) | Carrinho antigo: `Iniciar` ao desligar a esteira; `Finalizar` ao fim de cada ciclo. Sai na integracao com o carrinho ESP-NOW |
 | `isatech/status` | Publica, retido | `online` e Last Will `offline` |
 
 ```powershell
 mosquitto_sub -h <ip-do-broker> -t "isatech/#" -v
 ```
+
+## Carrinho (ESP-NOW)
+
+O carrinho tem firmware proprio em `carrinho/` e nao conecta ao Wi-Fi: ele
+procura a celula nos canais 1 a 13 e se pareia sozinho (o canal e o do
+roteador da celula). A celula le os fins de curso e manda andar ou parar; o
+carrinho para sozinho se ficar 250 ms sem ordem ou se o trajeto passar de
+15 s. Comandos de teste: `carrinho_p1`, `carrinho_p2`, `carrinho_parar` e
+`get_carrinho` ([detalhes](docs/comandos-json.md)).
+
+Na celula, a economia de energia do Wi-Fi fica desligada para nao perder
+mensagens do carrinho.
+
+```powershell
+idf.py -C carrinho -B carrinho/build build flash monitor
+```
+
+Pinos do motor (ponte H L9110S/HG7881), sentido e velocidade ficam em
+`carrinho/main/Defines.h`.
 
 ## Validacao
 
